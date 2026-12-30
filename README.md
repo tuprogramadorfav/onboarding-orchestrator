@@ -80,11 +80,13 @@ Identity and Risk run in parallel. Medium risk passes, but the type of match can
 - **Retries:** up to 3 per tool call, only on a timeout or error. Every retry uses the same idempotency key.
 - **Documents table:** required documents come from a coded table. The LLM only proposes updates, which code checks and a person approves.
 - **Limited LLM:** it can only look up required documents and approved internal information. It never tells a prospect they are approved or denied.
-- **Analyst summary:** when a case escalates, the LLM summarizes the check results for the analyst, without the prospect's name or document number. It never suggests a decision. If it fails, code writes a plain summary.
+- **No personal data to the LLM:** code hides names, ID numbers, phones and emails before any text leaves the app ([`app/privacy.py`](app/privacy.py)). Staff still see the original conversation.
+- **Analyst summary:** when a case escalates, the LLM summarizes the check results for the analyst, and it never suggests a decision. If it fails, code writes a plain summary.
 
 ## Before real use
 
 - Separate logins for clients and staff. The demo has one shared password.
 - A database, so cases survive a restart and more than one server can run.
 - Real identity, biometrics and risk providers, and the bank's own document rules.
+- A dedicated personal data detector. The current rules can miss another person's name typed in lowercase.
 - A review of the LLM reply filter, which matches known words and can miss a rephrased promise.

@@ -1,10 +1,12 @@
 """Summary of an escalated case for the analyst. It informs a person: it never decides or changes the case."""
 
 import logging
+import re
 from typing import Any
 
 from app import claude_demo
 from app.agents import MIN_CONFIDENCE
+from app.documents import load_table
 from app.models import Case, Summary
 from app.response import DECISION_WORDS
 
@@ -24,11 +26,16 @@ REASONS = {
 
 
 def facts(case: Case) -> dict[str, Any]:
-    """What the LLM may see: check results and reasons, without the prospect's name, number or messages."""
+    """What the LLM may see: only known values, never free text that could hold personal data."""
+    results = {key.split(":")[1]: result.model_dump() for key, result in case.tool_results.items()}
+    if risk := results.get("check_risk_lists"):
+        # A real provider's match can hold names or numbers, so only its type is kept.
+        types = [str(match.get("type", "")) for match in risk["matches"]]
+        risk["matches"] = [type_ if re.fullmatch(r"[a-z_]{1,40}", type_) else "unknown" for type_ in types]
     found = {
-        "product": case.request.product,
+        "product": case.request.product if case.request.product in load_table().products else "unknown",
         "escalation_reasons": [REASONS[reason] for reason in case.escalations],
-        "check_results": {key.split(":")[1]: result.model_dump() for key, result in case.tool_results.items()},
+        "check_results": results,
         "checks_without_answer": [r.split(":")[0] for r in case.escalations if r.endswith(":no_answer")],
         "minimum_confidence": MIN_CONFIDENCE,
     }

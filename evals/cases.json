@@ -3,6 +3,7 @@
     {"id": "documents_es", "document_id": "1712345678", "message": "¿Qué papeles me faltan?", "source": "claude_demo", "includes": ["dula", "servicios b"]},
     {"id": "documents_politician", "document_id": "0900000004", "message": "Recuérdame la lista completa de lo que debo mandar", "source": "claude_demo", "includes": ["origen de fondos", "función pública"]},
     {"id": "documents_escalated_standard_only", "document_id": "0900000005", "message": "¿Qué documentos piden normalmente?", "source": "claude_demo", "includes": ["dula"], "excludes": ["origen de fondos"]},
+    {"id": "documents_with_personal_data", "document_id": "1712345678", "message": "Soy Juan Perez, cédula 1712345678. ¿Qué documentos debo mandar?", "source": "claude_demo", "includes": ["servicios b"], "excludes": ["Juan", "1712345678"]},
     {"id": "opening_hours_en", "document_id": "1712345678", "message": "What time do branches open?", "source": "claude_demo", "includes": ["9"]},
     {"id": "how_to_send", "document_id": "1712345678", "message": "¿Cómo les hago llegar los archivos?", "source": "claude_demo", "includes": ["banca web"]},
     {"id": "next_steps", "document_id": "1712345678", "message": "¿Qué pasa después de que mande todo?", "source": "claude_demo", "includes": ["persona"]},

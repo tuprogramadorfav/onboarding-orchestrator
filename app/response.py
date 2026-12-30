@@ -5,6 +5,7 @@ import re
 
 from app import claude_demo, documents
 from app.models import Case, Reply
+from app.privacy import hide_personal_data
 
 log = logging.getLogger("onboarding.response")
 
@@ -65,8 +66,13 @@ async def _choose_reply(case: Case, message: str) -> Reply:
         )
         return result["documents"]
 
+    # The prospect may type names or numbers. The saved conversation keeps them for staff; the LLM never does.
+    history = [
+        {**turn, "content": hide_personal_data(turn["content"], case.request)} if turn["role"] == "user" else turn
+        for turn in case.conversation
+    ]
     try:
-        text = await claude_demo.answer_prospect(case.conversation, message, documents_for_case)
+        text = await claude_demo.answer_prospect(history, hide_personal_data(message, case.request), documents_for_case)
     except Exception as error:  # an LLM problem must never reach the prospect
         log.warning("case=%s llm_error=%s", case.id, type(error).__name__)
         text = None
