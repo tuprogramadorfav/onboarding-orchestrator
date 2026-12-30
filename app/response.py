@@ -3,7 +3,7 @@
 import logging
 import re
 
-from app import claude_demo, documents
+from app import claude_demo, documents, guardrails
 from app.models import Case, Reply
 from app.privacy import hide_personal_data
 
@@ -23,17 +23,10 @@ PERSON_DECIDES = (
 )
 SAFE = "No puedo responder eso por aquí. Pasé tu pregunta a una persona del banco para que te ayude."
 
-# Decision words in Spanish and English. In a question they select PERSON_DECIDES; in an LLM reply they block it.
-DECISION_WORDS = re.compile(
-    r"\b(pre)?(aprob|aprueb|rechaz|deneg|denieg|negad|negar|aceptad|acept[oó]\b|approv|den(y|ied|ial)|"
-    r"reject|declined|accepted|felicit|congrat)",
-    re.IGNORECASE,
-)
-# Internal details that an LLM reply must never mention.
-INTERNAL_WORDS = re.compile(
-    r"\b(riesgo|risk|pol[ií]ticamente|politically|pep\b|sanci[oó]n|sanction|biom[eé]tr|escalad|escalat|"
-    r"listas? (de control|negra|restrictiva)|watch ?list|blacklist)",
-    re.IGNORECASE,
+GREETING = "Hola. Puedo decirte qué documentos enviar, cómo enviarlos, los siguientes pasos y nuestros horarios."
+
+GREETING_ONLY = re.compile(
+    r"\W*(hola|buen[oa]s( d[ií]as| tardes| noches)?|gracias|muchas gracias|hello|hi|thanks|thank you)\W*", re.IGNORECASE
 )
 
 
@@ -54,7 +47,9 @@ async def answer(case: Case, message: str) -> Reply:
 
 
 async def _choose_reply(case: Case, message: str) -> Reply:
-    if DECISION_WORDS.search(message):
+    if GREETING_ONLY.fullmatch(message):
+        return Reply(text=GREETING, source="template")
+    if guardrails.DECISION_WORDS.search(message):
         return Reply(text=PERSON_DECIDES, source="template")
 
     async def documents_for_case() -> list[str]:
@@ -71,12 +66,14 @@ async def _choose_reply(case: Case, message: str) -> Reply:
         {**turn, "content": hide_personal_data(turn["content"], case.request)} if turn["role"] == "user" else turn
         for turn in case.conversation
     ]
+    question = hide_personal_data(message, case.request)
     try:
-        text = await claude_demo.answer_prospect(history, hide_personal_data(message, case.request), documents_for_case)
+        answer = await claude_demo.answer_prospect(history, question, documents_for_case)
+        problem = await guardrails.check_reply(answer.text, answer.sources, question) if answer else "no_answer"
     except Exception as error:  # an LLM problem must never reach the prospect
         log.warning("case=%s llm_error=%s", case.id, type(error).__name__)
-        text = None
-    if text is None or DECISION_WORDS.search(text) or INTERNAL_WORDS.search(text):
-        case.record("llm_reply_not_used", reason="no_usable_answer" if text is None else "blocked")
+        problem = "llm_error"
+    if problem:
+        case.record("llm_reply_not_used", reason=problem)
         return Reply(text=SAFE, source="template", needs_person=True)
-    return Reply(text=text, source="claude_demo")
+    return Reply(text=answer.text, source="claude_demo")

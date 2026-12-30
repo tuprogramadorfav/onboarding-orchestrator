@@ -10,8 +10,9 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from app import claude_demo
+from app import claude_demo, guardrails
 from app.documents import TABLE_PATH, Change, apply_changes, load_table
+from app.privacy import hide_numbers
 
 
 class ProposalFile(BaseModel):
@@ -22,16 +23,18 @@ class ProposalFile(BaseModel):
 def show(changes: list[Change]) -> None:
     for change in changes:
         sign = "+" if change.action == "add" else "-"
-        print(f"{sign} {change.table}.{change.row}: {change.document}  ({change.reason})")
+        print(f'{sign} {change.table}.{change.row}: {change.document}  ({change.reason})\n    policy: "{change.quote}"')
 
 
 def propose(policy: Path, output: Path) -> None:
     table = load_table()
-    changes = asyncio.run(claude_demo.propose_table_changes(table, policy.read_text()))
+    text = hide_numbers(policy.read_text())
+    changes = asyncio.run(claude_demo.propose_table_changes(table, text))
     if not changes:
         print("No changes needed.")
         return
     show(changes)
+    guardrails.check_quotes(changes, text)
     apply_changes(table, changes)  # raises if any change is not allowed
     output.write_text(ProposalFile(base_version=table.version, changes=changes).model_dump_json(indent=2))
     print(f"Checks passed. Nothing has changed yet: a person must approve {output}")

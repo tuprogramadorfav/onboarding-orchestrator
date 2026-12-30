@@ -81,6 +81,8 @@ Identity and Risk run in parallel. Medium risk passes, but the type of match can
 - **Documents table:** required documents come from a coded table. The LLM only proposes updates, which code checks and a person approves.
 - **Limited LLM:** it can only look up required documents and approved internal information. It never tells a prospect they are approved or denied.
 - **No personal data to the LLM:** code hides names, ID numbers, phones and emails before any text leaves the app ([`app/privacy.py`](app/privacy.py)). Staff still see the original conversation.
+- **Guardrails on every LLM text** ([`app/guardrails.py`](app/guardrails.py)): code first, then a second, independent LLM check. They block invented facts, any decision or prediction, and internal information. If a check fails, the prospect gets a fixed reply and the question goes to a person; the analyst gets a summary written by code.
+- **Table updates:** each proposed change must quote the policy word for word.
 - **Analyst summary:** when a case escalates, the LLM summarizes the check results for the analyst, and it never suggests a decision. If it fails, code writes a plain summary.
 
 ## Before real use
@@ -89,4 +91,4 @@ Identity and Risk run in parallel. Medium risk passes, but the type of match can
 - A database, so cases survive a restart and more than one server can run.
 - Real identity, biometrics and risk providers, and the bank's own document rules.
 - A dedicated personal data detector. The current rules can miss another person's name typed in lowercase.
-- A review of the LLM reply filter, which matches known words and can miss a rephrased promise.
+- A larger guardrail evaluation with real conversations. The second check is also an LLM, so it can still miss something.

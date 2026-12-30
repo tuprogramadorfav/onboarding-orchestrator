@@ -51,7 +51,11 @@ async def test_nothing_personal_crosses_to_the_llm(monkeypatch):
 
     async def answer(history, message, documents_for_case):
         sent.append((list(history), message, await documents_for_case()))
-        return "Claro."
+        return claude_demo.Answer(text="Claro.", sources=["Claro."])
+
+    async def review(*args):
+        sent.append(args)
+        return claude_demo.Review(grounded=True, makes_decision=False, reveals_internal=False)
 
     async def summarize(facts):
         sent.append(facts)
@@ -67,6 +71,7 @@ async def test_nothing_personal_crosses_to_the_llm(monkeypatch):
     monkeypatch.setattr(runner, "BACKOFF_SECONDS", 0)
     monkeypatch.setattr(claude_demo, "answer_prospect", answer)
     monkeypatch.setattr(claude_demo, "summarize_case", summarize)
+    monkeypatch.setattr(claude_demo, "review", review)
     monkeypatch.setattr(tools, "check_risk_lists", check_risk_lists)
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test", auth=("demo", "test")) as api:
@@ -77,7 +82,7 @@ async def test_nothing_personal_crosses_to_the_llm(monkeypatch):
             assert reply.status_code == 200
         staff = (await api.get(f"/api/v1/internal/onboarding/{case_id}")).json()
 
-    assert len(sent) == 3
+    assert len(sent) == 6  # two replies, one summary and a review of each
     for secret in ("juan", "perez", "1712345678"):
         assert secret not in str(sent).lower()
     assert staff["conversation"][1]["content"] == "Soy Juan Perez, 1712345678"  # staff keep the original

@@ -20,6 +20,11 @@ def isolated(monkeypatch):
     monkeypatch.setenv("DEMO_PASSWORD", "test")
     monkeypatch.setattr(runner, "BACKOFF_SECONDS", 0)
     monkeypatch.setattr(claude_demo, "summarize_case", no_claude)
+
+    async def clean_review(*_):
+        return claude_demo.Review(grounded=True, makes_decision=False, reveals_internal=False)
+
+    monkeypatch.setattr(claude_demo, "review", clean_review)
     monkeypatch.setattr(claude_demo, "answer_prospect", no_claude)
 
 
@@ -178,7 +183,7 @@ async def test_decision_questions_use_a_template_without_claude(api, question):
 )  # fmt: skip
 async def test_unsafe_or_missing_claude_reply_is_replaced(api, monkeypatch, text):
     async def fake(*_):
-        return text
+        return text and claude_demo.Answer(text=text, sources=["Abrimos de lunes a viernes."])
 
     monkeypatch.setattr(claude_demo, "answer_prospect", fake)
     view, _ = await start(api)
@@ -201,11 +206,11 @@ async def test_claude_gets_safe_documents_and_cannot_change_the_state(api, monke
 
     async def fake(history, message, documents_for_case):
         seen.update(history=list(history), documents=await documents_for_case())
-        return "Abrimos de lunes a viernes."
+        return claude_demo.Answer(text="Abrimos de lunes a viernes.", sources=["lunes a viernes"])
 
     monkeypatch.setattr(claude_demo, "answer_prospect", fake)
     view, _ = await start(api, tools.HIGH_RISK)
-    reply = await ask(api, view["case_id"], "¿A qué hora abren?")
+    reply = await ask(api, view["case_id"], "¿Qué días abren?")
     assert reply == {"text": "Abrimos de lunes a viernes.", "source": "claude_demo", "needs_person": False}
     assert seen["documents"] == ["Cédula de identidad", "Planilla de servicios básicos"]
     assert "Juan" not in str(seen) and tools.HIGH_RISK not in str(seen)

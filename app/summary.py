@@ -4,11 +4,10 @@ import logging
 import re
 from typing import Any
 
-from app import claude_demo
+from app import claude_demo, guardrails
 from app.agents import MIN_CONFIDENCE
 from app.documents import load_table
 from app.models import Case, Summary
-from app.response import DECISION_WORDS
 
 log = logging.getLogger("onboarding.summary")
 
@@ -54,15 +53,20 @@ def from_code(case: Case) -> Summary:
 
 
 async def ensure(case: Case) -> None:
-    """Writes the summary once. If the LLM fails or suggests a decision, code writes a plain one."""
+    """Writes the summary once. If the LLM fails or a guardrail blocks it, code writes a plain one."""
     async with case.summary_lock:
         if case.summary:
             return
         try:
-            written = await claude_demo.summarize_case(facts(case))
-            if DECISION_WORDS.search(written.model_dump_json()):
-                raise ValueError("the summary mentions a decision")
-            case.summary = Summary(**written.model_dump(), source="claude_demo")
+            seen = facts(case)
+            written = await claude_demo.summarize_case(seen)
+            text = "\n".join([written.headline, *written.findings, *written.to_check])
+            problem = await guardrails.check_summary(text, seen)
+            if problem:
+                case.record("llm_summary_not_used", reason=problem)
+                case.summary = from_code(case)
+            else:
+                case.summary = Summary(**written.model_dump(), source="claude_demo")
         except Exception as error:  # the analyst must always get a summary
             log.warning("case=%s summary_error=%s", case.id, type(error).__name__)
             case.summary = from_code(case)

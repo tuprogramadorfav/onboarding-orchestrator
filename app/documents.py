@@ -26,6 +26,7 @@ class Change(BaseModel):
     row: str
     document: str
     reason: str
+    quote: str  # the exact words of the policy that ask for this change
 
 
 def load_table(path: Path = TABLE_PATH) -> Table:

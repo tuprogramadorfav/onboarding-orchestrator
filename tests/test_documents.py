@@ -1,11 +1,14 @@
 import pytest
 
 from app.documents import Change, apply_changes, load_table
+from app.guardrails import check_quotes
 from app.update_documents import ProposalFile, approve
 
 
 def change(action="add", table="products", row="cuenta_ahorros", document="income_proof"):
-    return Change(action=action, table=table, row=row, document=document, reason="test")
+    return Change(
+        action=action, table=table, row=row, document=document, reason="test", quote="exige comprobante de ingresos"
+    )
 
 
 def test_shipped_table_is_consistent():
@@ -58,3 +61,12 @@ def test_a_proposal_cannot_be_published_twice(files, monkeypatch):
     approve(*files)
     with pytest.raises(ValueError, match="version"):
         approve(*files)
+
+
+def test_a_change_must_quote_the_policy():
+    check_quotes([change()], "La cuenta de ahorros  exige\ncomprobante de ingresos.")
+    for policy in ("La cuenta de ahorros no cambia.", ""):
+        with pytest.raises(ValueError, match="quote"):
+            check_quotes([change()], policy)
+    with pytest.raises(ValueError, match="quote"):
+        check_quotes([change().model_copy(update={"quote": " "})], "Cualquier texto.")
