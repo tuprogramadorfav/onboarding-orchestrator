@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "documents": {
+    "identity_card": "Cédula de identidad",
+    "utility_bill": "Planilla de servicios básicos",
+    "income_proof": "Comprobante de ingresos",
+    "tax_return": "Declaración del impuesto a la renta",
+    "source_of_funds": "Declaración de origen de fondos",
+    "public_role_declaration": "Declaración de función pública",
+    "relationship_declaration": "Declaración de vínculo",
+    "signed_explanation": "Carta explicativa firmada",
+    "supporting_evidence": "Documentos de respaldo"
+  },
+  "mandatory": ["identity_card", "source_of_funds"],
+  "products": {
+    "cuenta_ahorros": ["identity_card", "utility_bill"],
+    "cuenta_corriente": ["identity_card", "utility_bill", "income_proof"],
+    "tarjeta_credito": ["identity_card", "utility_bill", "income_proof", "tax_return"]
+  },
+  "match_types": {
+    "politician": ["source_of_funds", "public_role_declaration"],
+    "politician_associate": ["source_of_funds", "relationship_declaration"],
+    "negative_news": ["signed_explanation", "supporting_evidence"]
+  }
+}

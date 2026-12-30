@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Banco Demo - Cliente</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header><div><strong>Banco Demo</strong><a href="/" aria-current="page">Cliente</a><a href="/analyst">Analista</a></div></header>
+<p class="notice">Demostración con datos inventados. Claude se usa solo con fines de demostración.</p>
+<main>
+  <form class="card" id="form">
+    <h1>Abre tu producto</h1>
+    <label>Escenario de demostración<select id="scenario"></select></label>
+    <label>Nombre completo<input id="name" required maxlength="200" autocomplete="off"></label>
+    <label>Número de cédula<input id="document" required pattern="[0-9]{10}" title="10 dígitos" inputmode="numeric" autocomplete="off"></label>
+    <label>Producto<select id="product"></select></label>
+    <label>Foto (simulada)<select id="face"><option value="">Sin foto</option><option value="face-match">Foto de la misma persona</option><option value="face-other">Foto de otra persona</option></select></label>
+    <button class="full" id="send">Enviar solicitud</button>
+    <p class="error" id="error" role="alert" hidden></p>
+  </form>
+  <div>
+    <section class="card" id="empty"><h2>Tu solicitud</h2><p class="soft">Elige un escenario y envía la solicitud para ver la respuesta.</p></section>
+    <section class="card" id="result" hidden>
+      <h2>Tu solicitud <span class="tag" id="state"></span></h2>
+      <div class="chat" id="chat" aria-live="polite"></div>
+      <form class="row" id="ask"><input id="question" required maxlength="1000" placeholder="Escribe una pregunta" aria-label="Tu pregunta" autocomplete="off"><button id="askSend">Enviar</button></form>
+      <p class="error" id="askError" role="alert" hidden></p>
+    </section>
+  </div>
+</main>
+<script src="/static/common.js"></script>
+<script>
+let prospects = [], caseId;
+for (const [value, text] of Object.entries(PRODUCTS)) $("product").add(new Option(text, value));
+
+function fill({ request }) {
+  $("name").value = request.prospect_name; $("document").value = request.document_id;
+  $("product").value = request.product; $("face").value = request.face_id ?? "";
+}
+function bubble(text, who, source) {
+  const node = el("div", text, `bubble ${who}`);
+  if (source) node.append(el("small", SOURCES[source]));
+  $("chat").append(node);
+}
+function fail(id, error) { $(id).textContent = error?.message ?? ""; $(id).hidden = !error; }
+
+$("scenario").onchange = (event) => fill(prospects[event.target.value]);
+$("form").onsubmit = async (event) => {
+  event.preventDefault(); $("send").disabled = true; fail("error");
+  try {
+    const view = await api("/api/v1/onboarding/start", {
+      prospect_name: $("name").value, document_id: $("document").value, product: $("product").value, face_id: $("face").value || null });
+    caseId = view.case_id;
+    const done = view.state === "COMPLETED";
+    $("state").textContent = done ? "Faltan tus documentos" : "En revisión";
+    $("state").className = done ? "tag" : "tag warn";
+    $("chat").replaceChildren(); bubble(view.message, "bank", "template");
+    $("empty").hidden = true; $("result").hidden = false;
+  } catch (error) { fail("error", error); }
+  $("send").disabled = false;
+};
+$("ask").onsubmit = async (event) => {
+  event.preventDefault(); $("askSend").disabled = true; fail("askError");
+  const asked = caseId, message = $("question").value;
+  bubble(message, "user"); $("question").value = "";
+  try {
+    const reply = await api(`/api/v1/onboarding/${asked}/messages`, { message });
+    if (asked === caseId) bubble(reply.text, "bank", reply.source);
+  } catch (error) { fail("askError", error); }
+  $("askSend").disabled = false; $("question").focus();
+};
+api("/api/v1/demo/prospects").then((list) => {
+  prospects = list; list.forEach((p, i) => $("scenario").add(new Option(p.label, i))); fill(list[0]);
+}).catch((error) => fail("error", error));
+</script>
+</body>
+</html>

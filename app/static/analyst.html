@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Banco Demo - Analista</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header><div><strong>Banco Demo</strong><a href="/">Cliente</a><a href="/analyst" aria-current="page">Analista</a></div></header>
+<p class="notice">Demostración con datos inventados. Claude se usa solo con fines de demostración: resume, nunca decide.</p>
+<main>
+  <section class="card">
+    <h1>Casos</h1>
+    <button id="load">Cargar casos de ejemplo</button>
+    <p class="error" id="error" role="alert" hidden></p>
+    <div id="list"></div>
+  </section>
+  <div id="detail"><section class="card"><p class="soft">Elige un caso para ver el detalle.</p></section></div>
+</main>
+<script src="/static/common.js"></script>
+<script>
+let selected, shown = "";
+const STATES = { RECEIVED: "Recibido", RUNNING_CHECKS: "En verificación", PREPARING_DOCUMENTS: "Preparando documentos", RESPONDING: "Respondiendo", COMPLETED: "Completado", ESCALATED: "Escalado" };
+const tag = (state) => el("span", STATES[state], state === "ESCALATED" ? "tag warn" : "tag");
+const fail = (error) => { $("error").textContent = error?.message ?? ""; $("error").hidden = !error; };
+
+function list(items) { const ul = el("ul"); items.forEach((text) => ul.append(el("li", text))); return ul; }
+function card(title, ...children) { const node = el("section", "", "card"); node.append(el("h2", title), ...children); return node; }
+function table(head, rows) {
+  const node = el("table"), wrap = el("div", "", "scroll");
+  const line = (cells, kind) => { const tr = el("tr"); cells.forEach((cell) => tr.append(el(kind, String(cell)))); return tr; };
+  node.append(line(head, "th"), ...rows.map((row) => line(row, "td"))); wrap.append(node); return wrap;
+}
+function eventText({ kind, detail: d }) {
+  if (kind === "tool_call") return ["Herramienta", `${d.tool}, intento ${d.attempt}`, d.outcome];
+  if (kind === "answer") return ["Respuesta", `${d.agent}: ${d.answer}`, d.decision];
+  if (kind === "transition") return ["Estado", `${d.from_state} → ${d.to_state}`, d.decision];
+  if (kind === "reply") return ["Mensaje al cliente", SOURCES[d.source], d.needs_person ? "Pide una persona" : ""];
+  if (kind === "summary") return ["Resumen", SOURCES[d.source], ""];
+  return ["Respuesta de Claude no usada", d.reason, ""];
+}
+
+function render(c) {
+  const parts = [], r = c.request;
+  const title = card(r.prospect_name, tag(c.state), el("p", `Cédula ${r.document_id} · ${PRODUCTS[r.product] ?? r.product}`, "soft"));
+  if (c.needs_person && c.state === "COMPLETED") title.append(el("p", "El cliente hizo una pregunta que necesita a una persona."));
+  parts.push(title);
+  if (c.summary) parts.push(card("Resumen para el analista", el("p", c.summary.headline),
+    el("h3", "Hallazgos"), list(c.summary.findings), el("h3", "Qué revisar"), list(c.summary.to_check),
+    el("p", `Escrito por: ${SOURCES[c.summary.source]}`, "soft")));
+  if (c.required_documents.length) parts.push(card("Documentos solicitados", list(c.required_documents)));
+  const chat = el("div", "", "chat");
+  c.conversation.forEach((m) => chat.append(el("div", m.content, `bubble ${m.role === "user" ? "user" : ""}`)));
+  parts.push(card("Conversación con el cliente", chat));
+  parts.push(card("Historial", table(["Hora", "Evento", "Detalle", "Resultado"],
+    c.history.map((e) => [new Date(e.at).toLocaleTimeString("es"), ...eventText(e)]))));
+  $("detail").replaceChildren(...parts);
+}
+async function open(id) {
+  selected = id; await refresh();
+  try { const c = await api(`/api/v1/internal/onboarding/${id}`); if (id === selected) render(c); } catch (error) { fail(error); }
+}
+async function refresh() {
+  try {
+    const cases = await api("/api/v1/internal/onboarding");
+    const state = JSON.stringify([selected, cases]);
+    if (state === shown) return;
+    shown = state;
+    const focused = document.activeElement?.dataset?.id;
+    $("list").replaceChildren(...cases.map((c) => {
+      const node = el("button", "", "case"); node.dataset.id = c.id;
+      node.append(el("b", c.request.prospect_name), tag(c.state)); node.setAttribute("aria-pressed", c.id === selected);
+      node.onclick = () => open(c.id); return node;
+    }));
+    if (!cases.length) $("list").append(el("p", "Todavía no hay casos.", "soft"));
+    if (focused) $("list").querySelector(`[data-id="${focused}"]`)?.focus();
+    const current = cases.find((c) => c.id === selected);
+    if (current) render(current);
+    fail();
+  } catch (error) { fail(error); }
+}
+$("load").onclick = async () => {
+  $("load").disabled = true;
+  try {
+    const prospects = await api("/api/v1/demo/prospects");
+    await Promise.all(prospects.map((p) => api("/api/v1/onboarding/start", p.request)));
+    await refresh();
+  } catch (error) { fail(error); }
+  $("load").disabled = false;
+};
+refresh(); setInterval(refresh, 3000);
+</script>
+</body>
+</html>

@@ -2,21 +2,50 @@
 
 An orchestrator that takes a bank prospect through onboarding by coordinating four agents. It is a state machine: code decides every transition, and a person makes the final decision on each application.
 
-> Status: design stage. Nothing is implemented yet, and all agent tools will be mocked at first.
+> Status: first version, for demonstration. All tools and prospects are made up, and cases live in memory.
+>
+> **Claude is used for demonstration purposes only.** Every LLM call is in [`app/claude_demo.py`](app/claude_demo.py), so another provider can replace it.
 
-## Endpoint
+## Run it
 
-`POST /api/v1/onboarding/start`
+Needs [uv](https://docs.astral.sh/uv/).
+
+```bash
+ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+DEMO_PASSWORD=choose-one uv run uvicorn app.main:app --reload
+```
+
+Any user name works with that password:
+
+- Client screen: http://localhost:8000
+- Analyst screen: http://localhost:8000/analyst
+- API docs: http://localhost:8000/docs
+
+```bash
+uv run pytest                                                      # free, never calls Claude
+uv run python -m evals.run                                         # real Claude calls, billed
+uv run python -m app.update_documents propose policy.txt new.json  # Claude proposes, code checks
+uv run python -m app.update_documents approve new.json             # a person approves
+```
+
+## Endpoints
+
+| Endpoint | For |
+|---|---|
+| `POST /api/v1/onboarding/start` | Start a case. An optional `Idempotency-Key` header makes repeats safe |
+| `POST /api/v1/onboarding/{case_id}/messages` | Questions from the prospect |
+| `GET /api/v1/internal/onboarding` and `/{case_id}` | Bank staff: reasons, history and summary |
 
 ```json
 {
   "prospect_name": "Juan Perez",
   "document_id": "1712345678",
-  "product": "cuenta_ahorros"
+  "product": "cuenta_ahorros",
+  "face_id": "face-match"
 }
 ```
 
-A mocked `face_id` will also be needed for the biometrics check.
+`face_id` is optional and mocked. It is only used when identity confidence is low; without it, that case escalates.
 
 ## States
 
@@ -51,3 +80,11 @@ Identity and Risk run in parallel. Medium risk passes, but the type of match can
 - **Retries:** up to 3 per tool call, only on a timeout or error. Every retry uses the same idempotency key.
 - **Documents table:** required documents come from a coded table. The LLM only proposes updates, which code checks and a person approves.
 - **Limited LLM:** it can only look up required documents and approved internal information. It never tells a prospect they are approved or denied.
+- **Analyst summary:** when a case escalates, the LLM summarizes the check results for the analyst, without the prospect's name or document number. It never suggests a decision. If it fails, code writes a plain summary.
+
+## Before real use
+
+- Separate logins for clients and staff. The demo has one shared password.
+- A database, so cases survive a restart and more than one server can run.
+- Real identity, biometrics and risk providers, and the bank's own document rules.
+- A review of the LLM reply filter, which matches known words and can miss a rephrased promise.
